@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  core:
+    name: Core (format, lint, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.85.0
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Check formatting
+        working-directory: core
+        run: cargo fmt --all --check
+      - name: Lint
+        working-directory: core
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Check generated protocol types
+        working-directory: core
+        run: cargo run -q -p protocol-codegen -- --check
+      - name: Test crates
+        working-directory: core
+        run: |
+          for crate in $(ls crates); do
+            echo "::group::$crate"
+            cargo test -q -p "$crate" -j 4
+            echo "::endgroup::"
+          done
+
+  shell:
+    name: Shell tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.85.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Build appd for end-to-end tests
+        working-directory: core
+        run: cargo build -q -p appd
+      - name: Run shell tests
+        working-directory: shell
+        run: ./gradlew --no-daemon desktopTest :shell-desktop:test
+      - name: Upload shell reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-test-output
+          if-no-files-found: ignore
+          path: |
+            shell/*/build/screenshots
+            shell/*/build/reports/tests
+
+  android:
+    name: Android legacy app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - name: Assemble debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+  traceability:
+    name: Requirements traceability
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate coverage report
+        run: scripts/req-coverage.sh | tee requirement-coverage.md
+      - name: Enforce release requirement coverage
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: scripts/req-coverage.sh --strict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: requirement-coverage
+          path: requirement-coverage.md
