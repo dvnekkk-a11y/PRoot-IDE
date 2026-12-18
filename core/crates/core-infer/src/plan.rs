@@ -477,12 +477,12 @@ fn single_node(
                     let share = model.active_expert_share();
                     let mut g = out_s;
                     let mut p = 0.0;
-                    for l in 0..layers {
+                    for (l, expert_bytes) in model.expert_bytes.iter().enumerate() {
                         let c = all_gpu(l);
                         p += c.pp_s;
                         g += c.gen_s;
                         if l < cpu_moe {
-                            let experts = model.expert_bytes[l] as f64 * share;
+                            let experts = *expert_bytes as f64 * share;
                             g += experts / n.ram_bw - experts / n.vram_bw;
                         }
                     }
