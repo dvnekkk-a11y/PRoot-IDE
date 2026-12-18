@@ -19,7 +19,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.85.0
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
@@ -53,8 +52,6 @@ jobs:
           java-version: '21'
           cache: gradle
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.85.0
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
@@ -84,7 +81,6 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - uses: android-actions/setup-android@v4
       - name: Assemble debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
 
